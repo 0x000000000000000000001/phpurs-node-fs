@@ -2,8 +2,8 @@
 
 // File-backed compatibility streams. Pipe copies the source to a file destination;
 // these adapters do not implement incremental reads or backpressure.
-if (!class_exists('PhpursFsReadStream')) {
-    class PhpursFsReadStream
+if (!\class_exists(FsReadStream::class, false)) {
+    class FsReadStream
     {
         public $path;
         private $listeners = [];
@@ -59,7 +59,7 @@ if (!class_exists('PhpursFsReadStream')) {
         }
     }
 
-    class PhpursFsWriteStream
+    class FsWriteStream
     {
         public $path;
         private $listeners = [];
@@ -100,11 +100,11 @@ if (!class_exists('PhpursFsReadStream')) {
 }
 
 $exports['createReadStreamImpl'] = function ($path) {
-    return new PhpursFsReadStream($path);
+    return new FsReadStream($path);
 };
 
 $exports['createReadStreamOptsImpl'] = function ($path, $options) {
-    return new PhpursFsReadStream($path);
+    return new FsReadStream($path);
 };
 
 $exports['fdCreateReadStreamImpl'] = function ($handle) {
@@ -115,11 +115,11 @@ $exports['fdCreateReadStreamOptsImpl'] = function ($handle, $options) {
 };
 
 $exports['createWriteStreamImpl'] = function ($path) {
-    return new PhpursFsWriteStream($path);
+    return new FsWriteStream($path);
 };
 
 $exports['createWriteStreamOptsImpl'] = function ($path, $options) {
-    return new PhpursFsWriteStream($path);
+    return new FsWriteStream($path);
 };
 
 $exports['fdCreateWriteStreamImpl'] = function ($handle) {
