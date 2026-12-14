@@ -1,243 +1,279 @@
 <?php
+declare(strict_types=1);
 
-$exports = [];
-$exports['readFileSyncImpl'] = function ($file, $options) {
-    $result = @file_get_contents($file);
+namespace Node\FS\Sync;
+
+function removeRecursive(string $target): void
+{
+    if (\is_dir($target) && !\is_link($target)) {
+        $entries = @\scandir($target);
+        if (\is_array($entries)) {
+            foreach ($entries as $entry) {
+                if ($entry !== '.' && $entry !== '..') {
+                    removeRecursive($target . '/' . $entry);
+                }
+            }
+        }
+        @\rmdir($target);
+    } else {
+        @\unlink($target);
+    }
+}
+
+function readFileSyncImpl(string $file, object $options): string
+{
+    $result = @\file_get_contents($file);
     if ($result === false) {
-        throw new \Exception("Failed to read file: $file");
+        throw new \Exception("Failed to read file: {$file}");
     }
     return $result;
-};
+}
 
-$exports['writeFileSyncImpl'] = function ($file, $buffer, $options) {
-    $result = @\file_put_contents($file, $buffer);
+function writeFileSyncImpl(string $file, mixed $buffer, object $options): void
+{
+    $result = @\file_put_contents($file, (string) $buffer);
     if ($result === false) {
-        throw new \Exception("Failed to write file: $file");
+        throw new \Exception("Failed to write file: {$file}");
     }
-};
+}
 
-$exports['mkdirSyncImpl'] = function ($file, $options) {
-    $result = @mkdir($file, 0777, true);
-    if (!$result && !is_dir($file)) {
-        throw new \Exception("Failed to create directory: $file");
+function mkdirSyncImpl(string $file, object $options): void
+{
+    $result = @\mkdir($file, 0777, true);
+    if (!$result && !\is_dir($file)) {
+        throw new \Exception("Failed to create directory: {$file}");
     }
-};
+}
 
-$exports['readdirSyncImpl'] = function ($file) {
-    $result = @scandir($file);
+function readdirSyncImpl(string $file): array
+{
+    $result = @\scandir($file);
     if ($result === false) {
-        throw new \Exception("Failed to read directory: $file");
+        throw new \Exception("Failed to read directory: {$file}");
     }
-    return array_values(
-        array_filter($result, function ($item) {
-            return $item !== '.' && $item !== '..';
-        }),
+    return \array_values(
+        \array_filter($result, static fn(string $item): bool => $item !== '.' && $item !== '..'),
     );
-};
+}
 
-$exports['renameSyncImpl'] = function ($oldPath, $newPath) {
-    $result = @rename($oldPath, $newPath);
+function renameSyncImpl(string $oldPath, string $newPath): void
+{
+    if (!@\rename($oldPath, $newPath)) {
+        throw new \Exception("Failed to rename {$oldPath} to {$newPath}");
+    }
+}
+
+function unlinkSyncImpl(string $file): void
+{
+    $result = @\unlink($file);
+    if ($result === false && \file_exists($file)) {
+        throw new \Exception("Failed to unlink: {$file}");
+    }
+}
+
+function appendFileSyncImpl(string $file, mixed $buffer, object $options): void
+{
+    $result = @\file_put_contents($file, (string) $buffer, \FILE_APPEND);
     if ($result === false) {
-        throw new \Exception("Failed to rename $oldPath to $newPath");
+        throw new \Exception("Failed to append to file: {$file}");
     }
-};
+}
 
-$exports['unlinkSyncImpl'] = function ($file) {
-    $result = @unlink($file);
-    if ($result === false && file_exists($file)) {
-        throw new \Exception("Failed to unlink: $file");
-    }
-};
-
-$exports['appendFileSyncImpl'] = function ($file, $buffer, $options) {
-    $result = @\file_put_contents($file, $buffer, FILE_APPEND);
-    if ($result === false) {
-        throw new \Exception("Failed to append to file: $file");
-    }
-};
-
-$exports['accessImpl'] = function ($file, $mode) {
+function accessImpl(string $file, mixed $mode): mixed
+{
     // The PureScript wrapper catches exceptions (try/blush); a returned value
     // would be treated as success.
-    if (!file_exists($file)) {
-        throw new \Exception("ENOENT: no such file or directory, access '$file'");
+    if (!\file_exists($file)) {
+        throw new \Exception("ENOENT: no such file or directory, access '{$file}'");
     }
-    $mode = is_object($mode) ? (int) ($mode->value0 ?? 0) : (int) $mode;
-    if ($mode === 2 && !is_writable($file)) {
-        throw new \Exception("EACCES: permission denied, access '$file'");
+    $modeInt = \is_object($mode) ? (int) ($mode->value0 ?? 0) : (int) $mode;
+    if ($modeInt === 2 && !\is_writable($file)) {
+        throw new \Exception("EACCES: permission denied, access '{$file}'");
     }
-    if ($mode === 4 && !is_readable($file)) {
-        throw new \Exception("EACCES: permission denied, access '$file'");
+    if ($modeInt === 4 && !\is_readable($file)) {
+        throw new \Exception("EACCES: permission denied, access '{$file}'");
     }
-    if ($mode === 1 && !is_executable($file)) {
-        throw new \Exception("EACCES: permission denied, access '$file'");
+    if ($modeInt === 1 && !\is_executable($file)) {
+        throw new \Exception("EACCES: permission denied, access '{$file}'");
     }
     return null;
-};
+}
 
-$exports['copyFileImpl'] = function ($source, $destination, $mode) {
-    $mode = is_object($mode) ? (int) ($mode->value0 ?? 0) : (int) $mode;
-    if ($mode === 1 && file_exists($destination)) {
-        throw new \Exception("EEXIST: file already exists, copyfile '$source' -> '$destination'");
+function copyFileImpl(string $source, string $destination, mixed $mode): void
+{
+    $modeInt = \is_object($mode) ? (int) ($mode->value0 ?? 0) : (int) $mode;
+    if ($modeInt === 1 && \file_exists($destination)) {
+        throw new \Exception("EEXIST: file already exists, copyfile '{$source}' -> '{$destination}'");
     }
-    if (!@copy($source, $destination)) {
-        throw new \Exception("Failed to copy $source to $destination");
+    if (!@\copy($source, $destination)) {
+        throw new \Exception("Failed to copy {$source} to {$destination}");
     }
-};
+}
 
-$exports['mkdtempImpl'] = function ($prefix, $encoding) {
-    $dir = rtrim($prefix, '/');
+function mkdtempImpl(string $prefix, string $encoding): string
+{
+    $dir = \rtrim($prefix, '/');
     for ($i = 0; $i < 10; $i++) {
-        $candidate = $dir . '/' . substr(bin2hex(random_bytes(4)), 0, 6);
-        if (!file_exists($candidate)) {
-            if (!@mkdir($candidate, 0777, true)) {
-                throw new \Exception("Failed to create temporary directory: $candidate");
+        $candidate = $dir . '/' . \substr(\bin2hex(\random_bytes(4)), 0, 6);
+        if (!\file_exists($candidate)) {
+            if (!@\mkdir($candidate, 0777, true)) {
+                throw new \Exception("Failed to create temporary directory: {$candidate}");
             }
             return $candidate;
         }
     }
-    throw new \Exception("Failed to create temporary directory for prefix: $prefix");
-};
+    throw new \Exception("Failed to create temporary directory for prefix: {$prefix}");
+}
 
-$exports['truncateSyncImpl'] = function ($file, $length) {
-    $handle = @fopen($file, 'r+');
+function truncateSyncImpl(string $file, int $length): void
+{
+    $handle = @\fopen($file, 'r+');
     if ($handle === false) {
-        throw new \Exception("Failed to open for truncate: $file");
+        throw new \Exception("Failed to open for truncate: {$file}");
     }
-    if (!@ftruncate($handle, (int) $length)) {
-        fclose($handle);
-        throw new \Exception("Failed to truncate: $file");
+    if (!@\ftruncate($handle, $length)) {
+        \fclose($handle);
+        throw new \Exception("Failed to truncate: {$file}");
     }
-    fclose($handle);
-};
+    \fclose($handle);
+}
 
-$exports['chownSyncImpl'] = function ($file, $uid, $gid) {
-    @chown($file, (int) $uid);
-    @chgrp($file, (int) $gid);
-};
+function chownSyncImpl(string $file, int $uid, int $gid): void
+{
+    @\chown($file, $uid);
+    @\chgrp($file, $gid);
+}
 
-$exports['chmodSyncImpl'] = function ($file, $mode) {
-    if (!@chmod($file, octdec($mode))) {
-        throw new \Exception("Failed to chmod: $file");
+function chmodSyncImpl(string $file, string $mode): void
+{
+    if (!@\chmod($file, (int) \octdec($mode))) {
+        throw new \Exception("Failed to chmod: {$file}");
     }
-};
+}
 
-$exports['statSyncImpl'] = function ($file) {
-    $stats = @stat($file);
+function statSyncImpl(string $file): array
+{
+    $stats = @\stat($file);
     if ($stats === false) {
-        throw new \Exception("ENOENT: no such file or directory, stat '$file'");
+        throw new \Exception("ENOENT: no such file or directory, stat '{$file}'");
     }
     return $stats;
-};
+}
 
-$exports['lstatSyncImpl'] = function ($file) {
-    $stats = @lstat($file);
+function lstatSyncImpl(string $file): array
+{
+    $stats = @\lstat($file);
     if ($stats === false) {
-        throw new \Exception("ENOENT: no such file or directory, lstat '$file'");
+        throw new \Exception("ENOENT: no such file or directory, lstat '{$file}'");
     }
     return $stats;
-};
+}
 
-$exports['linkSyncImpl'] = function ($oldPath, $newPath) {
-    if (!@link($oldPath, $newPath)) {
-        throw new \Exception("Failed to link $oldPath to $newPath");
+function linkSyncImpl(string $oldPath, string $newPath): void
+{
+    if (!@\link($oldPath, $newPath)) {
+        throw new \Exception("Failed to link {$oldPath} to {$newPath}");
     }
-};
+}
 
-$exports['symlinkSyncImpl'] = function ($target, $linkpath, $symlinkType) {
-    if (!@symlink($target, $linkpath)) {
-        throw new \Exception("Failed to symlink $target to $linkpath");
+function symlinkSyncImpl(string $target, string $linkpath, string $symlinkType): void
+{
+    if (!@\symlink($target, $linkpath)) {
+        throw new \Exception("Failed to symlink {$target} to {$linkpath}");
     }
-};
+}
 
-$exports['readlinkSyncImpl'] = function ($file) {
-    $result = @readlink($file);
+function readlinkSyncImpl(string $file): string
+{
+    $result = @\readlink($file);
     if ($result === false) {
-        throw new \Exception("EINVAL: invalid argument, readlink '$file'");
+        throw new \Exception("EINVAL: invalid argument, readlink '{$file}'");
     }
     return $result;
-};
+}
 
-$exports['realpathSyncImpl'] = function ($path, $cache) {
-    $result = @realpath($path);
+function realpathSyncImpl(string $path, object $cache): string
+{
+    $result = @\realpath($path);
     if ($result === false) {
-        throw new \Exception("ENOENT: no such file or directory, realpath '$path'");
+        throw new \Exception("ENOENT: no such file or directory, realpath '{$path}'");
     }
     return $result;
-};
+}
 
-$exports['rmdirSyncImpl'] = function ($path, $options) {
-    if (!@rmdir($path)) {
-        throw new \Exception("Failed to remove directory: $path");
+function rmdirSyncImpl(string $path, object $options): void
+{
+    if (!@\rmdir($path)) {
+        throw new \Exception("Failed to remove directory: {$path}");
     }
-};
+}
 
-$exports['rmSyncImpl'] = function ($path, $options) {
-    $remove = function ($target) use (&$remove) {
-        if (is_dir($target) && !is_link($target)) {
-            foreach (scandir($target) as $entry) {
-                if ($entry !== '.' && $entry !== '..') {
-                    $remove($target . '/' . $entry);
-                }
-            }
-            @rmdir($target);
-        } else {
-            @unlink($target);
-        }
-    };
-    $remove($path);
-};
+function rmSyncImpl(string $path, object $options): void
+{
+    removeRecursive($path);
+}
 
-$exports['utimesSyncImpl'] = function ($file, $atime, $mtime) {
-    @touch($file, (int) $mtime, (int) $atime);
-};
+function utimesSyncImpl(string $file, int $atime, int $mtime): void
+{
+    @\touch($file, $mtime, $atime);
+}
 
-$exports['existsSyncImpl'] = function ($file) {
-    return file_exists($file);
-};
+function existsSyncImpl(string $file): bool
+{
+    return \file_exists($file);
+}
 
-$exports['openSyncImpl'] = function ($file, $flags, $mode) {
-    $handle = @fopen($file, $flags);
+function openSyncImpl(string $file, string $flags, mixed $mode): mixed
+{
+    $handle = @\fopen($file, $flags);
     if ($handle === false) {
-        throw new \Exception("ENOENT: no such file or directory, open '$file'");
+        throw new \Exception("ENOENT: no such file or directory, open '{$file}'");
     }
     return $handle;
-};
+}
 
-$exports['readSyncImpl'] = function ($handle, $buffer, $offset, $length, $position) {
+function readSyncImpl(mixed $handle, mixed $buffer, int $offset, int $length, mixed $position): int
+{
     if ($position !== null) {
-        $positionValue = is_object($position) ? (int) ($position->value0 ?? 0) : (int) $position;
-        @fseek($handle, $positionValue);
+        $positionValue = \is_object($position) ? (int) ($position->value0 ?? 0) : (int) $position;
+        @\fseek($handle, $positionValue);
     }
-    $data = @fread($handle, (int) $length);
+    if ($length <= 0) {
+        return 0;
+    }
+    $data = @\fread($handle, $length);
     if ($data === false) {
         throw new \Exception('Failed to read from file descriptor');
     }
-    return strlen($data);
-};
-
-$exports['writeSyncImpl'] = function ($handle, $buffer, $offset, $length, $position) {
-    if ($position !== null) {
-        $positionValue = is_object($position) ? (int) ($position->value0 ?? 0) : (int) $position;
-        @fseek($handle, $positionValue);
+    if (\is_object($buffer) && \method_exists($buffer, 'writeBytesAt')) {
+        $buffer->writeBytesAt($offset, $data);
     }
-    $data = substr($buffer, (int) $offset, (int) $length);
-    $written = @fwrite($handle, $data);
+    return \strlen($data);
+}
+
+function writeSyncImpl(mixed $handle, mixed $buffer, int $offset, int $length, mixed $position): int
+{
+    if ($position !== null) {
+        $positionValue = \is_object($position) ? (int) ($position->value0 ?? 0) : (int) $position;
+        @\fseek($handle, $positionValue);
+    }
+    $data = \substr((string) $buffer, $offset, $length);
+    $written = @\fwrite($handle, $data);
     if ($written === false) {
         throw new \Exception('Failed to write to file descriptor');
     }
     return $written;
-};
+}
 
-$exports['fsyncSyncImpl'] = function ($handle) {
-    @fflush($handle);
+function fsyncSyncImpl(mixed $handle): void
+{
+    @\fflush($handle);
     if (\function_exists('fsync')) {
-        @fsync($handle);
+        @\fsync($handle);
     }
-};
+}
 
-$exports['closeSyncImpl'] = function ($handle) {
-    @fclose($handle);
-};
-
-return $exports;
+function closeSyncImpl(mixed $handle): void
+{
+    @\fclose($handle);
+}

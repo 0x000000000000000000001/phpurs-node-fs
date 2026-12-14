@@ -1,9 +1,12 @@
 <?php
+declare(strict_types=1);
 
-$exports = [];
-$exports['readFileImpl'] = function ($file, $options, $callback) {
-    if (function_exists('\\Amp\\File\\read') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($file, $callback) {
+namespace Node\FS\Async;
+
+function readFileImpl(string $file, object $options, callable $callback): void
+{
+    if (\function_exists('\Amp\File\read') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($file, $callback): void {
             try {
                 $result = \Amp\File\read($file);
                 $callback(null, $result);
@@ -14,20 +17,21 @@ $exports['readFileImpl'] = function ($file, $options, $callback) {
         return;
     }
 
-    $result = @file_get_contents($file);
+    $result = @\file_get_contents($file);
     if ($result === false) {
-        $error = new \Exception("Failed to read file: $file");
-        $callback($error, null);
+        $callback(new \Exception("Failed to read file: {$file}"), null);
     } else {
         $callback(null, $result);
     }
-};
+}
 
-$exports['writeFileImpl'] = function ($file, $buffer, $options, $callback) {
-    if (function_exists('\\Amp\\File\\write') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($file, $buffer, $callback) {
+function writeFileImpl(string $file, mixed $buffer, object $options, callable $callback): void
+{
+    $bytes = (string) $buffer;
+    if (\function_exists('\Amp\File\write') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($file, $bytes, $callback): void {
             try {
-                \Amp\File\write($file, $buffer);
+                \Amp\File\write($file, $bytes);
                 $callback(null, null);
             } catch (\Throwable $error) {
                 $callback($error, null);
@@ -36,31 +40,31 @@ $exports['writeFileImpl'] = function ($file, $buffer, $options, $callback) {
         return;
     }
 
-    $result = \file_put_contents($file, $buffer);
+    $result = \file_put_contents($file, $bytes);
     if ($result === false) {
-        $lastError = error_get_last();
+        $lastError = \error_get_last();
         $message =
-            "Failed to write file: $file. Error: " .
-            ($lastError ? $lastError['message'] : 'Unknown');
+            "Failed to write file: {$file}. Error: " .
+            ($lastError !== null ? $lastError['message'] : 'Unknown');
         \file_put_contents('php://stderr', $message . "\n");
-        $error = new \Exception($message);
-        $callback($error, null);
+        $callback(new \Exception($message), null);
     } else {
         $callback(null, null);
     }
-};
+}
 
-$exports['mkdirImpl'] = function ($file, $options, $callback) {
+function mkdirImpl(string $file, object $options, callable $callback): void
+{
     if (
-        function_exists('\\Amp\\File\\createDirectoryRecursively') &&
-        class_exists('\\Revolt\\EventLoop')
+        \function_exists('\Amp\File\createDirectoryRecursively') &&
+        \class_exists(\Revolt\EventLoop::class)
     ) {
-        \Revolt\EventLoop::queue(function () use ($file, $callback) {
+        \Revolt\EventLoop::queue(static function () use ($file, $callback): void {
             try {
                 \Amp\File\createDirectoryRecursively($file, 0777);
                 $callback(null, null);
             } catch (\Throwable $error) {
-                if (!is_dir($file)) {
+                if (!\is_dir($file)) {
                     $callback($error, null);
                 } else {
                     $callback(null, null);
@@ -70,21 +74,21 @@ $exports['mkdirImpl'] = function ($file, $options, $callback) {
         return;
     }
 
-    $result = @mkdir($file, 0777, true);
-    if (!$result && !is_dir($file)) {
-        $error = new \Exception("Failed to create directory: $file");
-        $callback($error, null);
+    $result = @\mkdir($file, 0777, true);
+    if (!$result && !\is_dir($file)) {
+        $callback(new \Exception("Failed to create directory: {$file}"), null);
     } else {
         $callback(null, null);
     }
-};
+}
 
-$exports['readdirImpl'] = function ($file, $callback) {
-    if (function_exists('\\Amp\\File\\listFiles') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($file, $callback) {
+function readdirImpl(string $file, callable $callback): void
+{
+    if (\function_exists('\Amp\File\listFiles') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($file, $callback): void {
             try {
                 $result = \Amp\File\listFiles($file);
-                $callback(null, array_values($result));
+                $callback(null, \array_values($result));
             } catch (\Throwable $error) {
                 $callback($error, null);
             }
@@ -92,23 +96,21 @@ $exports['readdirImpl'] = function ($file, $callback) {
         return;
     }
 
-    $result = @scandir($file);
+    $result = @\scandir($file);
     if ($result === false) {
-        $error = new \Exception("Failed to read directory: $file");
-        $callback($error, null);
+        $callback(new \Exception("Failed to read directory: {$file}"), null);
     } else {
-        $filtered = array_values(
-            array_filter($result, function ($item) {
-                return $item !== '.' && $item !== '..';
-            }),
+        $filtered = \array_values(
+            \array_filter($result, static fn(string $item): bool => $item !== '.' && $item !== '..'),
         );
         $callback(null, $filtered);
     }
-};
+}
 
-$exports['renameImpl'] = function ($oldPath, $newPath, $callback) {
-    if (function_exists('\\Amp\\File\\move') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($oldPath, $newPath, $callback) {
+function renameImpl(string $oldPath, string $newPath, callable $callback): void
+{
+    if (\function_exists('\Amp\File\move') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($oldPath, $newPath, $callback): void {
             try {
                 \Amp\File\move($oldPath, $newPath);
                 $callback(null, null);
@@ -119,23 +121,22 @@ $exports['renameImpl'] = function ($oldPath, $newPath, $callback) {
         return;
     }
 
-    $result = @rename($oldPath, $newPath);
-    if ($result === false) {
-        $error = new \Exception("Failed to rename $oldPath to $newPath");
-        $callback($error, null);
+    if (!@\rename($oldPath, $newPath)) {
+        $callback(new \Exception("Failed to rename {$oldPath} to {$newPath}"), null);
     } else {
         $callback(null, null);
     }
-};
+}
 
-$exports['unlinkImpl'] = function ($file, $callback) {
-    if (function_exists('\\Amp\\File\\deleteFile') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($file, $callback) {
+function unlinkImpl(string $file, callable $callback): void
+{
+    if (\function_exists('\Amp\File\deleteFile') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($file, $callback): void {
             try {
                 \Amp\File\deleteFile($file);
                 $callback(null, null);
             } catch (\Throwable $error) {
-                if (file_exists($file)) {
+                if (\file_exists($file)) {
                     $callback($error, null);
                 } else {
                     $callback(null, null);
@@ -145,50 +146,54 @@ $exports['unlinkImpl'] = function ($file, $callback) {
         return;
     }
 
-    $result = @unlink($file);
-    if ($result === false && file_exists($file)) {
-        $error = new \Exception("Failed to unlink: $file");
-        $callback($error, null);
+    $result = @\unlink($file);
+    if ($result === false && \file_exists($file)) {
+        $callback(new \Exception("Failed to unlink: {$file}"), null);
     } else {
         $callback(null, null);
     }
-};
+}
 
-$exports['accessImpl'] = function ($path, $mode, $callback) {
-    if (class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $callback) {
-            file_exists($path) ? $callback(null, null) : $callback(new \Exception('ENOENT'), null);
+function accessImpl(string $path, mixed $mode, callable $callback): void
+{
+    if (\class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $callback): void {
+            \file_exists($path) ? $callback(null) : $callback(new \Exception('ENOENT'));
         });
         return;
     }
-    file_exists($path) ? $callback(null, null) : $callback(new \Exception('ENOENT'), null);
-};
+    \file_exists($path) ? $callback(null) : $callback(new \Exception('ENOENT'));
+}
 
-$exports['copyFileImpl'] = function ($source, $destination, $flags, $callback) {
-    if (class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($source, $destination, $callback) {
-            @copy($source, $destination)
+function copyFileImpl(string $source, string $destination, mixed $flags, callable $callback): void
+{
+    if (\class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($source, $destination, $callback): void {
+            @\copy($source, $destination)
                 ? $callback(null, null)
                 : $callback(new \Exception('Copy failed'), null);
         });
         return;
     }
-    @copy($source, $destination)
+    @\copy($source, $destination)
         ? $callback(null, null)
         : $callback(new \Exception('Copy failed'), null);
-};
+}
 
-$exports['mkdtempImpl'] = function ($prefix, $options, $callback) {
+function mkdtempImpl(string $prefix, string $encoding, callable $callback): void
+{
     $callback(new \Exception('mkdtempImpl not implemented'), null);
-};
+}
 
-$exports['truncateImpl'] = function ($path, $length, $callback) {
+function truncateImpl(string $path, int $length, callable $callback): void
+{
     $callback(new \Exception('truncateImpl not implemented'), null);
-};
+}
 
-$exports['chownImpl'] = function ($path, $uid, $gid, $callback) {
-    if (function_exists('\\Amp\\File\\changeOwner') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $uid, $gid, $callback) {
+function chownImpl(string $path, int $uid, int $gid, callable $callback): void
+{
+    if (\function_exists('\Amp\File\changeOwner') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $uid, $gid, $callback): void {
             try {
                 \Amp\File\changeOwner($path, $uid, $gid);
                 $callback(null, null);
@@ -198,16 +203,18 @@ $exports['chownImpl'] = function ($path, $uid, $gid, $callback) {
         });
         return;
     }
-    @chown($path, $uid) && @chgrp($path, $gid)
+    @\chown($path, $uid) && @\chgrp($path, $gid)
         ? $callback(null, null)
         : $callback(new \Exception('chown failed'), null);
-};
+}
 
-$exports['chmodImpl'] = function ($path, $mode, $callback) {
-    if (function_exists('\\Amp\\File\\changePermissions') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $mode, $callback) {
+function chmodImpl(string $path, string $mode, callable $callback): void
+{
+    $modeInt = (int) \octdec($mode);
+    if (\function_exists('\Amp\File\changePermissions') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $modeInt, $callback): void {
             try {
-                \Amp\File\changePermissions($path, $mode);
+                \Amp\File\changePermissions($path, $modeInt);
                 $callback(null, null);
             } catch (\Throwable $error) {
                 $callback($error, null);
@@ -215,12 +222,15 @@ $exports['chmodImpl'] = function ($path, $mode, $callback) {
         });
         return;
     }
-    @chmod($path, $mode) ? $callback(null, null) : $callback(new \Exception('chmod failed'), null);
-};
+    @\chmod($path, $modeInt)
+        ? $callback(null, null)
+        : $callback(new \Exception('chmod failed'), null);
+}
 
-$exports['statImpl'] = function ($path, $callback) {
-    if (function_exists('\\Amp\\File\\getStatus') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $callback) {
+function statImpl(string $path, callable $callback): void
+{
+    if (\function_exists('\Amp\File\getStatus') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $callback): void {
             try {
                 $stats = \Amp\File\getStatus($path);
                 if ($stats) {
@@ -234,13 +244,14 @@ $exports['statImpl'] = function ($path, $callback) {
         });
         return;
     }
-    $stats = @stat($path);
-    $stats ? $callback(null, $stats) : $callback(new \Exception('ENOENT'), null);
-};
+    $stats = @\stat($path);
+    $stats !== false ? $callback(null, $stats) : $callback(new \Exception('ENOENT'), null);
+}
 
-$exports['lstatImpl'] = function ($path, $callback) {
-    if (function_exists('\\Amp\\File\\getLinkStatus') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $callback) {
+function lstatImpl(string $path, callable $callback): void
+{
+    if (\function_exists('\Amp\File\getLinkStatus') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $callback): void {
             try {
                 $stats = \Amp\File\getLinkStatus($path);
                 if ($stats) {
@@ -254,13 +265,14 @@ $exports['lstatImpl'] = function ($path, $callback) {
         });
         return;
     }
-    $stats = @lstat($path);
-    $stats ? $callback(null, $stats) : $callback(new \Exception('ENOENT'), null);
-};
+    $stats = @\lstat($path);
+    $stats !== false ? $callback(null, $stats) : $callback(new \Exception('ENOENT'), null);
+}
 
-$exports['linkImpl'] = function ($existing, $newPath, $callback) {
-    if (function_exists('\\Amp\\File\\createHardlink') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($existing, $newPath, $callback) {
+function linkImpl(string $existing, string $newPath, callable $callback): void
+{
+    if (\function_exists('\Amp\File\createHardlink') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($existing, $newPath, $callback): void {
             try {
                 \Amp\File\createHardlink($existing, $newPath);
                 $callback(null, null);
@@ -270,14 +282,15 @@ $exports['linkImpl'] = function ($existing, $newPath, $callback) {
         });
         return;
     }
-    @link($existing, $newPath)
+    @\link($existing, $newPath)
         ? $callback(null, null)
         : $callback(new \Exception('link failed'), null);
-};
+}
 
-$exports['symlinkImpl'] = function ($target, $path, $type, $callback) {
-    if (function_exists('\\Amp\\File\\createSymlink') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($target, $path, $callback) {
+function symlinkImpl(string $target, string $path, string $type, callable $callback): void
+{
+    if (\function_exists('\Amp\File\createSymlink') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($target, $path, $callback): void {
             try {
                 \Amp\File\createSymlink($target, $path);
                 $callback(null, null);
@@ -287,14 +300,15 @@ $exports['symlinkImpl'] = function ($target, $path, $type, $callback) {
         });
         return;
     }
-    @symlink($target, $path)
+    @\symlink($target, $path)
         ? $callback(null, null)
         : $callback(new \Exception('symlink failed'), null);
-};
+}
 
-$exports['readlinkImpl'] = function ($path, $options, $callback) {
-    if (function_exists('\\Amp\\File\\readLink') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $callback) {
+function readlinkImpl(string $path, callable $callback): void
+{
+    if (\function_exists('\Amp\File\readLink') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $callback): void {
             try {
                 $result = \Amp\File\readLink($path);
                 $callback(null, $result);
@@ -304,22 +318,24 @@ $exports['readlinkImpl'] = function ($path, $options, $callback) {
         });
         return;
     }
-    $result = @readlink($path);
+    $result = @\readlink($path);
     $result !== false
         ? $callback(null, $result)
         : $callback(new \Exception('readlink failed'), null);
-};
+}
 
-$exports['realpathImpl'] = function ($path, $options, $callback) {
-    $result = @realpath($path);
+function realpathImpl(string $path, object $options, callable $callback): void
+{
+    $result = @\realpath($path);
     $result !== false
         ? $callback(null, $result)
         : $callback(new \Exception('realpath failed'), null);
-};
+}
 
-$exports['rmdirImpl'] = function ($path, $callback) {
-    if (function_exists('\\Amp\\File\\deleteDirectory') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $callback) {
+function rmdirImpl(string $path, object $options, callable $callback): void
+{
+    if (\function_exists('\Amp\File\deleteDirectory') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $callback): void {
             try {
                 \Amp\File\deleteDirectory($path);
                 $callback(null, null);
@@ -329,12 +345,13 @@ $exports['rmdirImpl'] = function ($path, $callback) {
         });
         return;
     }
-    @rmdir($path) ? $callback(null, null) : $callback(new \Exception('rmdir failed'), null);
-};
+    @\rmdir($path) ? $callback(null, null) : $callback(new \Exception('rmdir failed'), null);
+}
 
-$exports['rmImpl'] = function ($path, $options, $callback) {
-    if (function_exists('\\Amp\\File\\deleteFile') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $callback) {
+function rmImpl(string $path, object $options, callable $callback): void
+{
+    if (\function_exists('\Amp\File\deleteFile') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $callback): void {
             try {
                 \Amp\File\deleteFile($path);
                 $callback(null, null);
@@ -344,12 +361,13 @@ $exports['rmImpl'] = function ($path, $options, $callback) {
         });
         return;
     }
-    @unlink($path) ? $callback(null, null) : $callback(new \Exception('rm failed'), null);
-};
+    @\unlink($path) ? $callback(null, null) : $callback(new \Exception('rm failed'), null);
+}
 
-$exports['utimesImpl'] = function ($path, $atime, $mtime, $callback) {
-    if (function_exists('\\Amp\\File\\touch') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($path, $atime, $mtime, $callback) {
+function utimesImpl(string $path, int $atime, int $mtime, callable $callback): void
+{
+    if (\function_exists('\Amp\File\touch') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($path, $atime, $mtime, $callback): void {
             try {
                 \Amp\File\touch($path, $mtime, $atime);
                 $callback(null, null);
@@ -359,17 +377,19 @@ $exports['utimesImpl'] = function ($path, $atime, $mtime, $callback) {
         });
         return;
     }
-    @touch($path, $mtime, $atime)
+    @\touch($path, $mtime, $atime)
         ? $callback(null, null)
         : $callback(new \Exception('utimes failed'), null);
-};
+}
 
-$exports['appendFileImpl'] = function ($file, $buffer, $options, $callback) {
-    if (function_exists('\\Amp\\File\\openFile') && class_exists('\\Revolt\\EventLoop')) {
-        \Revolt\EventLoop::queue(function () use ($file, $buffer, $callback) {
+function appendFileImpl(string $file, mixed $buffer, object $options, callable $callback): void
+{
+    $bytes = (string) $buffer;
+    if (\function_exists('\Amp\File\openFile') && \class_exists(\Revolt\EventLoop::class)) {
+        \Revolt\EventLoop::queue(static function () use ($file, $bytes, $callback): void {
             try {
                 $handle = \Amp\File\openFile($file, 'a');
-                $handle->write($buffer);
+                $handle->write($bytes);
                 $handle->close();
                 $callback(null, null);
             } catch (\Throwable $error) {
@@ -378,26 +398,40 @@ $exports['appendFileImpl'] = function ($file, $buffer, $options, $callback) {
         });
         return;
     }
-    $result = @\file_put_contents($file, $buffer, FILE_APPEND);
+    $result = @\file_put_contents($file, $bytes, \FILE_APPEND);
     $result !== false
         ? $callback(null, null)
         : $callback(new \Exception('appendFile failed'), null);
-};
+}
 
-$exports['openImpl'] = function ($path, $flags, $mode, $callback) {
+function openImpl(string $path, string $flags, mixed $mode, callable $callback): void
+{
     $callback(new \Exception('openImpl not fully implemented'), null);
-};
+}
 
-$exports['readImpl'] = function ($handle, $buffer, $offset, $length, $position, $callback) {
+function readImpl(
+    mixed $handle,
+    mixed $buffer,
+    int $offset,
+    int $length,
+    mixed $position,
+    callable $callback,
+): void {
     $callback(new \Exception('readImpl not fully implemented'), null);
-};
+}
 
-$exports['writeImpl'] = function ($handle, $buffer, $offset, $length, $position, $callback) {
+function writeImpl(
+    mixed $handle,
+    mixed $buffer,
+    int $offset,
+    int $length,
+    mixed $position,
+    callable $callback,
+): void {
     $callback(new \Exception('writeImpl not fully implemented'), null);
-};
+}
 
-$exports['closeImpl'] = function ($handle, $callback) {
+function closeImpl(mixed $handle, callable $callback): void
+{
     $callback(new \Exception('closeImpl not fully implemented'), null);
-};
-
-return $exports;
+}

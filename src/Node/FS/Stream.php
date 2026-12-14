@@ -1,42 +1,47 @@
 <?php
+declare(strict_types=1);
+
+namespace Node\FS\Stream;
 
 // File-backed compatibility streams. Pipe copies the source to a file destination;
 // these adapters do not implement incremental reads or backpressure.
 if (!\class_exists(FsReadStream::class, false)) {
     class FsReadStream
     {
-        public $path;
-        private $listeners = [];
+        public string $path;
 
-        public function __construct($path)
+        /** @var array<string, list<callable>> */
+        private array $listeners = [];
+
+        public function __construct(string $path)
         {
             $this->path = $path;
         }
 
-        public function on($event, $callback)
+        public function on(string $event, callable $callback): self
         {
             $this->listeners[$event][] = $callback;
             return $this;
         }
 
-        public function emit($event, ...$args)
+        public function emit(string $event, mixed ...$args): void
         {
             foreach ($this->listeners[$event] ?? [] as $callback) {
                 $callback(...$args);
             }
         }
 
-        public function pipe($destination)
+        public function pipe(mixed $destination): mixed
         {
             if (
-                is_object($destination) &&
+                \is_object($destination) &&
                 isset($destination->path) &&
-                is_string($destination->path)
+                \is_string($destination->path)
             ) {
-                @copy($this->path, $destination->path);
+                @\copy($this->path, $destination->path);
             }
-            if (class_exists('\\Revolt\\EventLoop')) {
-                \Revolt\EventLoop::queue(function () {
+            if (\class_exists(\Revolt\EventLoop::class)) {
+                \Revolt\EventLoop::queue(function (): void {
                     $this->emit('end');
                     $this->emit('close');
                 });
@@ -47,86 +52,102 @@ if (!\class_exists(FsReadStream::class, false)) {
             return $destination;
         }
 
-        public function read()
+        public function read(): mixed
         {
             return null;
         }
-        public function pause() {}
-        public function resume() {}
-        public function destroy($error = null)
-        {
-            $this->emit('close');
-        }
-    }
 
-    class FsWriteStream
-    {
-        public $path;
-        private $listeners = [];
+        public function pause(): void {}
 
-        public function __construct($path)
-        {
-            $this->path = $path;
-        }
+        public function resume(): void {}
 
-        public function on($event, $callback)
-        {
-            $this->listeners[$event][] = $callback;
-            return $this;
-        }
-
-        public function emit($event, ...$args)
-        {
-            foreach ($this->listeners[$event] ?? [] as $callback) {
-                $callback(...$args);
-            }
-        }
-
-        public function write($data)
-        {
-            @file_put_contents($this->path, $data, FILE_APPEND);
-            return true;
-        }
-
-        public function end()
-        {
-            $this->emit('finish');
-        }
-        public function destroy($error = null)
+        public function destroy(mixed $error = null): void
         {
             $this->emit('close');
         }
     }
 }
 
-$exports['createReadStreamImpl'] = function ($path) {
+if (!\class_exists(FsWriteStream::class, false)) {
+    class FsWriteStream
+    {
+        public string $path;
+
+        /** @var array<string, list<callable>> */
+        private array $listeners = [];
+
+        public function __construct(string $path)
+        {
+            $this->path = $path;
+        }
+
+        public function on(string $event, callable $callback): self
+        {
+            $this->listeners[$event][] = $callback;
+            return $this;
+        }
+
+        public function emit(string $event, mixed ...$args): void
+        {
+            foreach ($this->listeners[$event] ?? [] as $callback) {
+                $callback(...$args);
+            }
+        }
+
+        public function write(mixed $data): bool
+        {
+            @\file_put_contents($this->path, (string) $data, \FILE_APPEND);
+            return true;
+        }
+
+        public function end(): void
+        {
+            $this->emit('finish');
+        }
+
+        public function destroy(mixed $error = null): void
+        {
+            $this->emit('close');
+        }
+    }
+}
+
+function createReadStreamImpl(string $path): FsReadStream
+{
     return new FsReadStream($path);
-};
+}
 
-$exports['createReadStreamOptsImpl'] = function ($path, $options) {
+function createReadStreamOptsImpl(string $path, object $options): FsReadStream
+{
     return new FsReadStream($path);
-};
+}
 
-$exports['fdCreateReadStreamImpl'] = function ($handle) {
+function fdCreateReadStreamImpl(mixed $handle): mixed
+{
     return $handle;
-};
-$exports['fdCreateReadStreamOptsImpl'] = function ($handle, $options) {
-    return $handle;
-};
+}
 
-$exports['createWriteStreamImpl'] = function ($path) {
+function fdCreateReadStreamOptsImpl(mixed $handle, object $options): mixed
+{
+    return $handle;
+}
+
+function createWriteStreamImpl(string $path): FsWriteStream
+{
     return new FsWriteStream($path);
-};
+}
 
-$exports['createWriteStreamOptsImpl'] = function ($path, $options) {
+function createWriteStreamOptsImpl(string $path, object $options): FsWriteStream
+{
     return new FsWriteStream($path);
-};
+}
 
-$exports['fdCreateWriteStreamImpl'] = function ($handle) {
+function fdCreateWriteStreamImpl(mixed $handle): mixed
+{
     return $handle;
-};
-$exports['fdCreateWriteStreamOptsImpl'] = function ($handle, $options) {
-    return $handle;
-};
+}
 
-return $exports;
+function fdCreateWriteStreamOptsImpl(mixed $handle, object $options): mixed
+{
+    return $handle;
+}
